@@ -1,0 +1,1349 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>4D Swarm</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #e4ebff;
+      background: #050914;
+      font-synthesis: none;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(circle at 50% -20%, rgba(55, 85, 170, 0.25), transparent 45%),
+        #050914;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button,
+    input[type="number"] {
+      border: 1px solid rgba(118, 153, 255, 0.32);
+      border-radius: 7px;
+      color: #e4ebff;
+      background: #101832;
+    }
+
+    button {
+      min-height: 2.5rem;
+      padding: 0.55rem 0.9rem;
+      font-weight: 650;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+    }
+
+    button:hover {
+      border-color: rgba(118, 153, 255, 0.75);
+      background: #18244b;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid #7cc4ff;
+      outline-offset: 2px;
+    }
+
+    input[type="number"] {
+      width: 6.5rem;
+      padding: 0.48rem 0.6rem;
+    }
+
+    input[type="range"],
+    input[type="checkbox"] {
+      accent-color: #7c8cff;
+    }
+
+    .movement-vectors {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .movement-vectors legend {
+      margin-bottom: 0.5rem;
+    }
+
+    .movement-options {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+
+    .movement-options label {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.8rem;
+    }
+
+    .movement-options input {
+      margin: 0;
+    }
+
+    .movement-options .randomize-vectors {
+      grid-column: 1 / -1;
+      margin-top: 0.25rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid rgba(118, 153, 255, 0.13);
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      width: min(1240px, 100%);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: clamp(1rem, 3vw, 2rem);
+      gap: 1rem;
+    }
+
+    .header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 4vw, 2.4rem);
+      letter-spacing: -0.04em;
+    }
+
+    .subtitle {
+      margin: 0.35rem 0 0;
+      color: #91a0c7;
+      font-size: 0.9rem;
+    }
+
+    .status {
+      color: #90a9e8;
+      font: 0.78rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-align: right;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 250px;
+      align-items: stretch;
+      gap: 1rem;
+    }
+
+    .viewer {
+      position: relative;
+      min-height: 580px;
+      overflow: hidden;
+      border: 1px solid rgba(95, 132, 223, 0.22);
+      border-radius: 12px;
+      background: #070c19;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35);
+      touch-action: none;
+    }
+
+    .viewer canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    .viewer canvas:active {
+      cursor: grabbing;
+    }
+
+    body.canvas-fullscreen {
+      overflow: hidden;
+    }
+
+    .canvas-fullscreen .header,
+    .canvas-fullscreen .panel,
+    .canvas-fullscreen .hint {
+      display: none;
+    }
+
+    .canvas-fullscreen .viewer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      border: 0;
+      border-radius: 0;
+    }
+
+    .fullscreen-toggle {
+      position: absolute;
+      right: 0.75rem;
+      bottom: 0.75rem;
+      z-index: 1;
+      min-height: 2rem;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+    }
+
+    .hint {
+      position: absolute;
+      left: 1rem;
+      right: 8rem;
+      bottom: 0.8rem;
+      margin: 0;
+      pointer-events: none;
+      color: rgba(191, 206, 255, 0.55);
+      font-size: 0.75rem;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      padding: 1rem;
+      border: 1px solid rgba(95, 132, 223, 0.2);
+      border-radius: 12px;
+      background: rgba(12, 20, 43, 0.92);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
+    }
+
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .section+.section {
+      padding-top: 0.9rem;
+      border-top: 1px solid rgba(118, 153, 255, 0.13);
+    }
+
+    .section-title {
+      margin: 0;
+      color: #80bfff;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .field {
+      display: grid;
+      gap: 0.35rem;
+      color: #c5d1f2;
+      font-size: 0.84rem;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+
+    .value {
+      min-width: 3rem;
+      color: #8faeff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-align: right;
+    }
+
+    .button-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.4rem;
+    }
+
+    .button-grid .wide {
+      grid-column: span 3;
+    }
+
+    .button-grid .medium {
+      grid-column: span 1;
+    }
+
+    .legend {
+      position: relative;
+      height: 0.55rem;
+      overflow: hidden;
+      border-radius: 99px;
+      background: linear-gradient(90deg,
+          #9a00ff,
+          #3b00ff 20%,
+          #007fff 40%,
+          #00d45a 60%,
+          #e8f000 80%,
+          #ff0000);
+    }
+
+    .legend-labels {
+      display: flex;
+      justify-content: space-between;
+      color: #8797c0;
+      font-size: 0.7rem;
+    }
+
+    .primary {
+      border-color: rgba(102, 224, 181, 0.42);
+      background: rgba(34, 116, 94, 0.4);
+    }
+
+    .error {
+      display: grid;
+      place-items: center;
+      min-height: 100%;
+      padding: 2rem;
+      color: #ffb4b4;
+      text-align: center;
+    }
+
+    @media (max-width: 820px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .viewer {
+        min-height: 60vh;
+      }
+
+      .panel {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .section+.section {
+        padding-top: 0;
+        padding-left: 0.9rem;
+        border-top: 0;
+        border-left: 1px solid rgba(118, 153, 255, 0.13);
+      }
+    }
+
+    @media (max-width: 520px) {
+      .header {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      .status {
+        text-align: left;
+      }
+
+      .panel {
+        grid-template-columns: 1fr;
+      }
+
+      .section+.section {
+        padding-top: 0.9rem;
+        padding-left: 0;
+        border-top: 1px solid rgba(118, 153, 255, 0.13);
+        border-left: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <header class="header">
+      <div>
+        <h1>4D Swarm</h1>
+        <p class="subtitle">4D flocking with configurable movement vectors and individual maneuverability.</p>
+      </div>
+      <output class="status" id="status">Preparing simulation…</output>
+    </header>
+
+    <div class="workspace">
+      <section class="viewer" id="viewer" aria-label="Interactive 3D swarm viewport">
+        <p class="hint">Drag to orbit · Scroll to zoom · Arrow keys or WASD to orbit</p>
+        <button class="fullscreen-toggle" id="toggle-fullscreen" aria-label="Enter fullscreen">Fullscreen</button>
+      </section>
+
+      <aside class="panel" aria-label="Simulation controls">
+        <section class="section">
+          <h2 class="section-title">Swarm</h2>
+          <fieldset class="movement-vectors field">
+            <legend>Movement vectors</legend>
+            <div class="movement-options">
+              <label><input type="checkbox" data-movement="separation" checked> Separation</label>
+              <label><input type="checkbox" data-movement="alignment" checked> Alignment</label>
+              <label><input type="checkbox" data-movement="cohesion"> Cohesion</label>
+              <label><input type="checkbox" data-movement="leader" checked> Leader</label>
+              <label><input type="checkbox" data-movement="lover" checked> Lover</label>
+              <label><input type="checkbox" data-movement="centroid"> Centroid</label>
+              <label><input type="checkbox" data-movement="origin" checked> Origin</label>
+              <label><input type="checkbox" data-movement="disturbances"> Disturbances</label>
+              <label class="randomize-vectors"><input id="randomize-vectors" type="checkbox"> Randomize</label>
+            </div>
+          </fieldset>
+          <label class="field">
+            <span class="field-row">
+              <span>Agents</span>
+              <input id="agent-count" type="number" min="1" max="1000" step="1" value="500">
+            </span>
+          </label>
+          <label class="field" hidden>
+            <span>Turn radius</span>
+            <span class="field-row">
+              <input id="turn-radius" type="range" min="0.5" max="40" step="0.1" value="20">
+              <output class="value" id="turn-radius-value">20.0</output>
+            </span>
+          </label>
+          <label class="field" hidden>
+            <span>Acceleration</span>
+            <span class="field-row">
+              <input id="acceleration" type="range" min="0" max="5" step="0.1" value="2.5">
+              <output class="value" id="acceleration-value">1.0</output>
+            </span>
+          </label>
+        </section>
+
+        <section class="section" hidden>
+          <h2 class="section-title">Viewpoint</h2>
+          <div class="button-grid">
+            <button class="wide" data-orbit="up" aria-label="Orbit upward">↑ Up</button>
+            <button class="medium" data-orbit="left" aria-label="Orbit left">← Left</button>
+            <button class="medium" data-orbit="down" aria-label="Orbit downward">↓ Down</button>
+            <button class="medium" data-orbit="right" aria-label="Orbit right">Right →</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Simulation</h2>
+          <label class="field">
+            <span>Speed</span>
+            <span class="field-row">
+              <input id="playback-speed" type="range" min="0.25" max="5" step="0.25" value="1">
+              <output class="value" id="playback-speed-value">1×</output>
+            </span>
+          </label>
+          <div class="button-grid">
+            <button class="wide primary" id="toggle-running">Pause</button>
+            <button class="wide" id="randomize">Randomize swarm</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Fourth dimension</h2>
+          <div class="legend" aria-hidden="true"></div>
+          <div class="legend-labels"><span>nearer to W = 0</span><span>farther</span></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <noscript>This simulation requires JavaScript.</noscript>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js';
+
+    const DEFAULTS = Object.freeze({
+      AGENT_COUNT: 500,
+      TURN_RADIUS: 20,
+      ACCELERATION: 2.5,
+      MANEUVER_VARIATION: 0.8,
+      POSITION_SPREAD: 18,
+      MIN_SPEED: 1.5,
+      MAX_SPEED: 4,
+      NEIGHBOR_RADIUS: 12,
+      SEPARATION_RADIUS: 4,
+      FLOCK_RADIUS: 12,
+      FLOCK_PULL_RAMP: 12,
+      ORIGIN_RADIUS: 25,
+      ORIGIN_PULL_RAMP: 20,
+      LEADER_SWOOP_RADIUS: 12,
+      LEADER_SWOOP_RATE: 0.12,
+      LEADER_CRUISE_SPEED: 2.2,
+      LEADER_CATCHUP_TIME: 6,
+      DISTURBANCE_MIN_INTERVAL: 15,
+      DISTURBANCE_MAX_INTERVAL: 30,
+      DISTURBANCE_DURATION: 15,
+      DISTURBANCE_RADIUS: 60,
+      DISTURBANCE_SPEED: 4,
+      DISTURBANCE_STRENGTH: 2,
+      SIMULATION_SPEED: 10,
+      SIMULATION_TICK: 0.1,
+      PLAYBACK_SPEED: 1,
+      VECTOR_RANDOMIZE_INTERVAL: 4,
+      MAX_PHYSICS_STEP: 0.05,
+      MAX_AGENTS: 1000,
+      ARROW_PROJECTION_THRESHOLD: 0.08,
+      ORBIT_SPEED: 1.35,
+      ORBIT_RADIUS: 48,
+      MIN_ORBIT_RADIUS: 8,
+      CAMERA_FOV: 55,
+    });
+
+    const viewer = document.querySelector('#viewer');
+    const status = document.querySelector('#status');
+    const agentCountInput = document.querySelector('#agent-count');
+    const movementInputs = document.querySelectorAll('[data-movement]');
+    const randomizeVectorsInput = document.querySelector('#randomize-vectors');
+    const enabledVectors = new Set(
+      [...movementInputs].filter(input => input.checked).map(input => input.dataset.movement),
+    );
+    const turnRadiusInput = document.querySelector('#turn-radius');
+    const turnRadiusValue = document.querySelector('#turn-radius-value');
+    const accelerationInput = document.querySelector('#acceleration');
+    const accelerationValue = document.querySelector('#acceleration-value');
+    const playbackSpeedInput = document.querySelector('#playback-speed');
+    const playbackSpeedValue = document.querySelector('#playback-speed-value');
+    const toggleRunningButton = document.querySelector('#toggle-running');
+    const canvasFullscreenButton = document.querySelector('#toggle-fullscreen');
+
+    const agents = [];
+    const held = { up: false, down: false, left: false, right: false };
+    const cameraAngles = { theta: Math.PI / 4, phi: Math.PI / 3 };
+    const liveCentroid3 = new THREE.Vector3();
+    const targetCentroid3 = new THREE.Vector3();
+    const projectedDirection = new THREE.Vector3();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    const quaternion = new THREE.Quaternion();
+    const color = new THREE.Color();
+    const arrowGeometry = new THREE.ConeGeometry(0.32, 1.15, 7);
+    const sphereGeometry = new THREE.SphereGeometry(0.26, 10, 8);
+
+    let running = true;
+    let turnRadius = DEFAULTS.TURN_RADIUS;
+    let acceleration = DEFAULTS.ACCELERATION;
+    let playbackSpeed = DEFAULTS.PLAYBACK_SPEED;
+    let simulationAccumulator = 0;
+    let randomizingVectors = false;
+    let vectorRandomizeAccumulator = 0;
+    let orbitRadius = DEFAULTS.ORBIT_RADIUS;
+    let userZoomOffset = 0;
+    let previousTime = performance.now();
+    let statusTimer = 0;
+    let dragState = null;
+    let zoomGuideUntil = 0;
+    let leaderPath = createLeaderPath();
+    let disturbance = null;
+    let disturbanceCountdown = randomDisturbanceDelay();
+
+    function vec4(x = 0, y = 0, z = 0, w = 0) {
+      return { x, y, z, w };
+    }
+
+    function magnitude4(vector) {
+      return Math.hypot(vector.x, vector.y, vector.z, vector.w);
+    }
+
+    function limitSteering(vector) {
+      const strength = magnitude4(vector);
+      return strength > 1 ? scale4(vector, 1 / strength) : vector;
+    }
+
+    function normalize4(vector) {
+      const length = magnitude4(vector);
+      if (length < 1e-12) return vec4();
+      return {
+        x: vector.x / length,
+        y: vector.y / length,
+        z: vector.z / length,
+        w: vector.w / length,
+      };
+    }
+
+    function dot4(a, b) {
+      return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    }
+
+    function subtract4(a, b) {
+      return vec4(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+    }
+
+    function addScaled4(target, direction, amount) {
+      target.x += direction.x * amount;
+      target.y += direction.y * amount;
+      target.z += direction.z * amount;
+      target.w += direction.w * amount;
+    }
+
+    function scale4(vector, amount) {
+      return {
+        x: vector.x * amount,
+        y: vector.y * amount,
+        z: vector.z * amount,
+        w: vector.w * amount,
+      };
+    }
+
+    function lerp4(target, previous, current, alpha) {
+      target.x = previous.x + (current.x - previous.x) * alpha;
+      target.y = previous.y + (current.y - previous.y) * alpha;
+      target.z = previous.z + (current.z - previous.z) * alpha;
+      target.w = previous.w + (current.w - previous.w) * alpha;
+    }
+
+    function randomUnit4() {
+      const direction = vec4(
+        gaussianRandom(),
+        gaussianRandom(),
+        gaussianRandom(),
+        gaussianRandom(),
+      );
+      return normalize4(direction);
+    }
+
+    function gaussianRandom() {
+      const first = Math.max(Number.EPSILON, Math.random());
+      const second = Math.random();
+      return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * second);
+    }
+
+    function createAgent() {
+      const spread = DEFAULTS.POSITION_SPREAD;
+      const position = vec4(
+        (Math.random() * 2 - 1) * spread,
+        (Math.random() * 2 - 1) * spread,
+        (Math.random() * 2 - 1) * spread,
+        (Math.random() * 2 - 1) * spread,
+      );
+      const direction = randomUnit4();
+      const speed = DEFAULTS.MIN_SPEED + Math.random() * (
+        DEFAULTS.MAX_SPEED - DEFAULTS.MIN_SPEED
+      );
+      const velocity = scale4(direction, speed);
+      const material = new THREE.MeshPhongMaterial({
+        color: 0xffffff,
+        emissive: 0x10101f,
+        emissiveIntensity: 0.32,
+        shininess: 80,
+      });
+      const arrow = new THREE.Mesh(arrowGeometry, material);
+      const sphere = new THREE.Mesh(sphereGeometry, material);
+      scene.add(arrow, sphere);
+
+      return {
+        position,
+        velocity,
+        previousPosition: { ...position },
+        previousVelocity: { ...velocity },
+        renderPosition: { ...position },
+        renderVelocity: { ...velocity },
+        turnRadiusFactor: 1 + (Math.random() * 2 - 1) * DEFAULTS.MANEUVER_VARIATION,
+        accelerationFactor: 1 + (Math.random() * 2 - 1) * DEFAULTS.MANEUVER_VARIATION,
+        followTarget: null,
+        arrow,
+        sphere,
+        material,
+      };
+    }
+
+    function removeAgent(agent) {
+      scene.remove(agent.arrow, agent.sphere);
+      agent.material.dispose();
+    }
+
+    function resizeAgentPopulation(requestedCount) {
+      const count = Math.max(1, Math.min(DEFAULTS.MAX_AGENTS, Math.floor(requestedCount)));
+      const populationChanged = agents.length !== count;
+      while (agents.length < count) agents.push(createAgent());
+      while (agents.length > count) removeAgent(agents.pop());
+      if (populationChanged) assignRandomLeaders();
+      agentCountInput.value = count;
+      updateStatus(true);
+    }
+
+    function assignRandomLeaders() {
+      const chain = [...agents];
+      for (let index = chain.length - 1; index > 0; index--) {
+        const otherIndex = Math.floor(Math.random() * (index + 1));
+        [chain[index], chain[otherIndex]] = [chain[otherIndex], chain[index]];
+      }
+      for (let index = 0; index < chain.length; index++) {
+        chain[index].followTarget = chain.length > 1 ? chain[(index + 1) % chain.length] : null;
+      }
+    }
+
+    function randomizeAgents() {
+      while (agents.length) removeAgent(agents.pop());
+      leaderPath = createLeaderPath();
+      disturbance = null;
+      disturbanceCountdown = randomDisturbanceDelay();
+      simulationAccumulator = 0;
+      resizeAgentPopulation(Number(agentCountInput.value));
+      previousTime = performance.now();
+      centerCentroidImmediately();
+    }
+
+    function neighborCell(position) {
+      return [position.x, position.y, position.z, position.w]
+        .map(value => Math.floor(value / DEFAULTS.NEIGHBOR_RADIUS));
+    }
+
+    function buildNeighborGrid() {
+      const grid = new Map();
+      for (const [index, agent] of agents.entries()) {
+        const key = neighborCell(agent.position).join(',');
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(index);
+      }
+      return grid;
+    }
+
+    function boidVectors(agent, index, grid) {
+      const separation = vec4();
+      const alignment = vec4();
+      const cohesion = vec4();
+      const [cx, cy, cz, cw] = neighborCell(agent.position);
+      let neighborCount = 0;
+
+      // Search adjacent cells in all four dimensions, then test true 4D distance.
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        for (let y = cy - 1; y <= cy + 1; y++) {
+          for (let z = cz - 1; z <= cz + 1; z++) {
+            for (let w = cw - 1; w <= cw + 1; w++) {
+              const candidates = grid.get(`${x},${y},${z},${w}`);
+              if (!candidates) continue;
+              for (const otherIndex of candidates) {
+                if (otherIndex === index) continue;
+                const other = agents[otherIndex];
+                const dx = agent.position.x - other.position.x;
+                const dy = agent.position.y - other.position.y;
+                const dz = agent.position.z - other.position.z;
+                const dw = agent.position.w - other.position.w;
+                const distanceSquared = dx * dx + dy * dy + dz * dz + dw * dw;
+                if (distanceSquared > DEFAULTS.NEIGHBOR_RADIUS ** 2) continue;
+                neighborCount++;
+                addScaled4(alignment, other.velocity, 1);
+                addScaled4(cohesion, other.position, 1);
+                if (distanceSquared < 1e-12) {
+                  // Give coincident agents equal and opposite separation.
+                  const axis = ['x', 'y', 'z', 'w'][(index + otherIndex) % 4];
+                  separation[axis] += index < otherIndex ? -1 : 1;
+                } else if (distanceSquared < DEFAULTS.SEPARATION_RADIUS ** 2) {
+                  separation.x += dx / distanceSquared;
+                  separation.y += dy / distanceSquared;
+                  separation.z += dz / distanceSquared;
+                  separation.w += dw / distanceSquared;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (neighborCount === 0) return { separation, alignment, cohesion };
+      return {
+        separation: normalize4(separation),
+        alignment: subtract4(scale4(alignment, 1 / neighborCount), agent.velocity),
+        cohesion: scale4(
+          subtract4(scale4(cohesion, 1 / neighborCount), agent.position),
+          DEFAULTS.MAX_SPEED / DEFAULTS.NEIGHBOR_RADIUS,
+        ),
+      };
+    }
+
+    function rotateDirection4(currentDirection, desiredDirection, maxAngle) {
+      const currentDot = Math.max(-1, Math.min(1, dot4(currentDirection, desiredDirection)));
+      const angle = Math.acos(currentDot);
+      if (angle <= maxAngle || angle < 1e-8) return desiredDirection;
+
+      if (Math.PI - angle < 1e-6) {
+        const basis = [
+          vec4(1, 0, 0, 0),
+          vec4(0, 1, 0, 0),
+          vec4(0, 0, 1, 0),
+          vec4(0, 0, 0, 1),
+        ].reduce((leastAligned, candidate) =>
+          Math.abs(dot4(currentDirection, candidate)) <
+            Math.abs(dot4(currentDirection, leastAligned))
+            ? candidate
+            : leastAligned
+        );
+        const projection = dot4(currentDirection, basis);
+        const tangent = normalize4({
+          x: basis.x - currentDirection.x * projection,
+          y: basis.y - currentDirection.y * projection,
+          z: basis.z - currentDirection.z * projection,
+          w: basis.w - currentDirection.w * projection,
+        });
+        return {
+          x: currentDirection.x * Math.cos(maxAngle) + tangent.x * Math.sin(maxAngle),
+          y: currentDirection.y * Math.cos(maxAngle) + tangent.y * Math.sin(maxAngle),
+          z: currentDirection.z * Math.cos(maxAngle) + tangent.z * Math.sin(maxAngle),
+          w: currentDirection.w * Math.cos(maxAngle) + tangent.w * Math.sin(maxAngle),
+        };
+      }
+
+      const sinAngle = Math.sin(angle);
+      const firstWeight = Math.sin(angle - maxAngle) / sinAngle;
+      const secondWeight = Math.sin(maxAngle) / sinAngle;
+      return {
+        x: currentDirection.x * firstWeight + desiredDirection.x * secondWeight,
+        y: currentDirection.y * firstWeight + desiredDirection.y * secondWeight,
+        z: currentDirection.z * firstWeight + desiredDirection.z * secondWeight,
+        w: currentDirection.w * firstWeight + desiredDirection.w * secondWeight,
+      };
+    }
+
+    function softAttraction(position, target, radius, ramp) {
+      const offset = subtract4(target, position);
+      const distance = magnitude4(offset);
+      if (distance <= radius) return vec4();
+      const strength = Math.min(1, (distance - radius) / ramp);
+      return scale4(offset, strength / distance);
+    }
+
+    function seekSteering(agent, target, speed) {
+      const offset = subtract4(target, agent.position);
+      if (magnitude4(offset) < 1e-8) return vec4();
+      const desiredVelocity = scale4(normalize4(offset), speed);
+      const steering = subtract4(desiredVelocity, agent.velocity);
+      return limitSteering(steering);
+    }
+
+    function followLeaderSteering(agent, leader) {
+      const offset = subtract4(leader.position, agent.position);
+      let desiredVelocity = { ...leader.velocity };
+      addScaled4(desiredVelocity, offset, 1 / DEFAULTS.LEADER_CATCHUP_TIME);
+      const desiredSpeed = magnitude4(desiredVelocity);
+      if (desiredSpeed > DEFAULTS.MAX_SPEED) {
+        desiredVelocity = scale4(desiredVelocity, DEFAULTS.MAX_SPEED / desiredSpeed);
+      }
+      const steering = subtract4(desiredVelocity, agent.velocity);
+      return limitSteering(steering);
+    }
+
+    function createLeaderPath() {
+      return {
+        time: 0,
+        phases: Array.from({ length: 4 }, () => Math.random() * Math.PI * 2),
+        rates: Array.from({ length: 4 }, () =>
+          DEFAULTS.LEADER_SWOOP_RATE * (0.6 + Math.random() * 0.8)
+        ),
+      };
+    }
+
+    function leaderSwoopTarget() {
+      // Four smooth oscillations keep the target inside a 4D sphere of this radius.
+      const coordinates = leaderPath.phases.map((phase, axis) =>
+        DEFAULTS.LEADER_SWOOP_RADIUS * 0.5
+        * Math.sin(phase + leaderPath.time * leaderPath.rates[axis])
+      );
+      return vec4(...coordinates);
+    }
+
+    function randomDisturbanceDelay() {
+      return DEFAULTS.DISTURBANCE_MIN_INTERVAL + Math.random()
+        * (DEFAULTS.DISTURBANCE_MAX_INTERVAL - DEFAULTS.DISTURBANCE_MIN_INTERVAL);
+    }
+
+    function updateDisturbance(deltaSeconds, centroid) {
+      disturbanceCountdown -= deltaSeconds;
+      if (disturbance) {
+        disturbance.age += deltaSeconds;
+        if (disturbance.age >= DEFAULTS.DISTURBANCE_DURATION) disturbance = null;
+      }
+      if (!disturbance && disturbanceCountdown <= 0 && agents.length > 0) {
+        disturbance = { direction: randomUnit4(), age: 0, center: vec4() };
+        disturbanceCountdown = randomDisturbanceDelay();
+      }
+      if (disturbance) {
+        disturbance.center = { ...centroid };
+        addScaled4(disturbance.center, disturbance.direction,
+          (disturbance.age - DEFAULTS.DISTURBANCE_DURATION * 0.5)
+          * DEFAULTS.DISTURBANCE_SPEED);
+      }
+    }
+
+    function disturbanceSteering(position) {
+      if (!disturbance) return vec4();
+      const offset = subtract4(position, disturbance.center);
+      const distance = magnitude4(offset);
+      if (distance >= DEFAULTS.DISTURBANCE_RADIUS) return vec4();
+      const fadeDuration = DEFAULTS.DISTURBANCE_DURATION * 0.2;
+      const fade = Math.min(1, disturbance.age / fadeDuration,
+        (DEFAULTS.DISTURBANCE_DURATION - disturbance.age) / fadeDuration);
+      const envelope = fade * fade * (3 - 2 * fade);
+      const edge = Math.max(0, 2 * distance / DEFAULTS.DISTURBANCE_RADIUS - 1);
+      const falloff = 1 - edge * edge * (3 - 2 * edge);
+      const direction = distance > 1e-8 ? scale4(offset, 1 / distance) : disturbance.direction;
+      return scale4(direction, envelope * falloff);
+    }
+
+    function flockSteering(agent, index, grid, centroid, leader) {
+      const vectors = [];
+      if (grid) {
+        const boids = boidVectors(agent, index, grid);
+        for (const name of ['separation', 'alignment', 'cohesion']) {
+          if (enabledVectors.has(name)) vectors.push(boids[name]);
+        }
+      }
+      if (enabledVectors.has('leader')) {
+        vectors.push(index === 0
+          ? seekSteering(agent, leaderSwoopTarget(), DEFAULTS.LEADER_CRUISE_SPEED)
+          : followLeaderSteering(agent, leader));
+      }
+      if (enabledVectors.has('lover')) {
+        vectors.push(agent.followTarget ? followLeaderSteering(agent, agent.followTarget) : vec4());
+      }
+      if (enabledVectors.has('centroid')) {
+        vectors.push(softAttraction(
+          agent.position, centroid, DEFAULTS.FLOCK_RADIUS, DEFAULTS.FLOCK_PULL_RAMP,
+        ));
+      }
+      if (enabledVectors.has('origin')) {
+        vectors.push(softAttraction(
+          agent.position, vec4(), DEFAULTS.ORIGIN_RADIUS, DEFAULTS.ORIGIN_PULL_RAMP,
+        ));
+      }
+      const gustEnabled = enabledVectors.has('disturbances');
+      const vectorCount = vectors.length + Number(gustEnabled);
+      const steering = vec4();
+      for (const vector of vectors) {
+        addScaled4(steering, limitSteering(vector), 1 / vectorCount);
+      }
+      if (gustEnabled) {
+        // Apply gust strength after individual caps so other rules cannot dilute it away.
+        addScaled4(steering, disturbanceSteering(agent.position),
+          DEFAULTS.DISTURBANCE_STRENGTH / vectorCount);
+      }
+      return limitSteering(steering);
+    }
+
+    function setMovementVector(input, enabled) {
+      input.checked = enabled;
+      if (enabled) enabledVectors.add(input.dataset.movement);
+      else enabledVectors.delete(input.dataset.movement);
+      updateStatus(true);
+    }
+
+    function setVectorRandomization(enabled) {
+      randomizingVectors = enabled;
+      randomizeVectorsInput.checked = enabled;
+      vectorRandomizeAccumulator = 0;
+      for (const input of movementInputs) input.disabled = enabled;
+    }
+
+    function updateVectorRandomization(deltaSeconds) {
+      if (!randomizingVectors) return;
+      vectorRandomizeAccumulator += deltaSeconds;
+      const interval = DEFAULTS.VECTOR_RANDOMIZE_INTERVAL * DEFAULTS.SIMULATION_SPEED;
+      while (vectorRandomizeAccumulator + 1e-10 >= interval) {
+        vectorRandomizeAccumulator = Math.max(0, vectorRandomizeAccumulator - interval);
+        const input = movementInputs[Math.floor(Math.random() * movementInputs.length)];
+        setMovementVector(input, !input.checked);
+      }
+    }
+
+    function simulate(deltaSeconds) {
+      updateVectorRandomization(deltaSeconds);
+      for (const agent of agents) {
+        Object.assign(agent.previousPosition, agent.position);
+        Object.assign(agent.previousVelocity, agent.velocity);
+      }
+      leaderPath.time += deltaSeconds;
+      const grid = ['separation', 'alignment', 'cohesion'].some(name => enabledVectors.has(name))
+        ? buildNeighborGrid()
+        : null;
+      const centroid = vec4();
+      for (const agent of agents) addScaled4(centroid, agent.position, 1 / agents.length);
+      if (enabledVectors.has('disturbances')) updateDisturbance(deltaSeconds, centroid);
+      // Compute all steering before moving any agent to avoid update-order bias.
+      const steering = agents.map((agent, index) =>
+        flockSteering(agent, index, grid, centroid, agents[0])
+      );
+
+      const stepCount = Math.max(1, Math.ceil(deltaSeconds / DEFAULTS.MAX_PHYSICS_STEP));
+      for (let step = 0; step < stepCount; step++) {
+        integrateAgents(steering, deltaSeconds / stepCount);
+      }
+    }
+
+    function integrateAgents(steering, deltaSeconds) {
+      for (const [index, agent] of agents.entries()) {
+        const agentAcceleration = acceleration * agent.accelerationFactor;
+        const agentTurnRadius = turnRadius * agent.turnRadiusFactor;
+        const speedBeforeSteering = magnitude4(agent.velocity);
+        const currentDirection = speedBeforeSteering > 1e-8
+          ? normalize4(agent.velocity)
+          : randomUnit4();
+        addScaled4(agent.velocity, steering[index], agentAcceleration * deltaSeconds);
+        const acceleratedSpeed = magnitude4(agent.velocity);
+        const acceleratedDirection = acceleratedSpeed > 1e-8
+          ? normalize4(agent.velocity)
+          : currentDirection;
+        const maxTurn = (Math.max(speedBeforeSteering, acceleratedSpeed) / agentTurnRadius)
+          * deltaSeconds;
+        const constrainedDirection = rotateDirection4(
+          currentDirection,
+          acceleratedDirection,
+          Math.min(maxTurn, Math.PI),
+        );
+        const speed = Math.max(DEFAULTS.MIN_SPEED, Math.min(DEFAULTS.MAX_SPEED, acceleratedSpeed));
+        agent.velocity = scale4(constrainedDirection, speed);
+        addScaled4(agent.position, agent.velocity, deltaSeconds);
+      }
+    }
+
+    function updateAgentMeshes(alpha) {
+      let minWDistance = Infinity;
+      let maxWDistance = -Infinity;
+
+      for (const agent of agents) {
+        lerp4(agent.renderPosition, agent.previousPosition, agent.position, alpha);
+        lerp4(agent.renderVelocity, agent.previousVelocity, agent.velocity, alpha);
+        const distance = Math.abs(agent.renderPosition.w);
+        minWDistance = Math.min(minWDistance, distance);
+        maxWDistance = Math.max(maxWDistance, distance);
+      }
+
+      const hasWRange = maxWDistance - minWDistance > 1e-8;
+      for (const agent of agents) {
+        const normalizedDistance = hasWRange
+          ? (Math.abs(agent.renderPosition.w) - minWDistance) / (maxWDistance - minWDistance)
+          : 0.5;
+        color.setHSL(0.78 * (1 - normalizedDistance), 0.9, 0.58);
+        agent.material.color.copy(color);
+        agent.material.emissive.copy(color).multiplyScalar(0.18);
+        agent.arrow.position.set(
+          agent.renderPosition.x, agent.renderPosition.y, agent.renderPosition.z,
+        );
+        agent.sphere.position.copy(agent.arrow.position);
+
+        projectedDirection.set(
+          agent.renderVelocity.x, agent.renderVelocity.y, agent.renderVelocity.z,
+        );
+        const projectionLength = projectedDirection.length();
+        const showArrow = projectionLength >= DEFAULTS.ARROW_PROJECTION_THRESHOLD;
+        agent.arrow.visible = showArrow;
+        agent.sphere.visible = !showArrow;
+        if (showArrow) {
+          projectedDirection.divideScalar(projectionLength);
+          quaternion.setFromUnitVectors(yAxis, projectedDirection);
+          agent.arrow.quaternion.copy(quaternion);
+        }
+      }
+    }
+
+    function updateCentroid3(deltaSeconds, snap = false) {
+      if (agents.length === 0) return;
+      targetCentroid3.set(0, 0, 0);
+      for (const agent of agents) {
+        targetCentroid3.x += agent.renderPosition.x;
+        targetCentroid3.y += agent.renderPosition.y;
+        targetCentroid3.z += agent.renderPosition.z;
+      }
+      targetCentroid3.divideScalar(agents.length);
+      if (snap) {
+        liveCentroid3.copy(targetCentroid3);
+      } else {
+        liveCentroid3.lerp(targetCentroid3, 1 - Math.exp(-4 * deltaSeconds));
+      }
+    }
+
+    function centerCentroidImmediately() {
+      updateCentroid3(0, true);
+    }
+
+    function placeCamera() {
+      const distance = Math.max(
+        DEFAULTS.MIN_ORBIT_RADIUS,
+        orbitRadius + userZoomOffset,
+      );
+      camera.position.set(
+        liveCentroid3.x + distance * Math.sin(cameraAngles.phi) * Math.sin(cameraAngles.theta),
+        liveCentroid3.y + distance * Math.cos(cameraAngles.phi),
+        liveCentroid3.z + distance * Math.sin(cameraAngles.phi) * Math.cos(cameraAngles.theta),
+      );
+      camera.lookAt(liveCentroid3);
+    }
+
+    function updateOrbit(deltaSeconds) {
+      const horizontal = Number(held.right) - Number(held.left);
+      const vertical = Number(held.down) - Number(held.up);
+      cameraAngles.theta += horizontal * DEFAULTS.ORBIT_SPEED * deltaSeconds;
+      cameraAngles.phi = THREE.MathUtils.clamp(
+        cameraAngles.phi + vertical * DEFAULTS.ORBIT_SPEED * deltaSeconds,
+        0.08,
+        Math.PI - 0.08,
+      );
+    }
+
+    function updateStatus(force = false) {
+      if (!force && statusTimer > 0) return;
+      let minW = Infinity;
+      let maxW = -Infinity;
+      for (const agent of agents) {
+        const distance = Math.abs(agent.position.w);
+        minW = Math.min(minW, distance);
+        maxW = Math.max(maxW, distance);
+      }
+      status.textContent = agents.length === 0
+        ? 'No agents'
+        : `${agents.length} agents · W distance ${minW.toFixed(1)}–${maxW.toFixed(1)} · ${running ? 'running' : 'paused'}${disturbance && enabledVectors.has('disturbances') ? ' · disturbance' : ''}`;
+      statusTimer = 0.2;
+    }
+
+    function resizeRenderer() {
+      const width = Math.max(1, viewer.clientWidth);
+      const height = Math.max(1, viewer.clientHeight);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+
+    function setFullscreen(enabled) {
+      document.body.classList.toggle('canvas-fullscreen', enabled);
+      canvasFullscreenButton.textContent = enabled ? 'Show controls' : 'Fullscreen';
+      canvasFullscreenButton.setAttribute('aria-label', enabled ? 'Exit fullscreen' : 'Enter fullscreen');
+      clearOrbitInput();
+      resizeRenderer();
+      canvasFullscreenButton.focus({ preventScroll: true });
+    }
+
+    function clearOrbitInput() {
+      held.up = false;
+      held.down = false;
+      held.left = false;
+      held.right = false;
+      dragState = null;
+      zoomGuideUntil = 0;
+    }
+
+    function simulationTickDuration() {
+      return DEFAULTS.SIMULATION_TICK * Math.max(1, playbackSpeed);
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSeconds = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
+      previousTime = now;
+      statusTimer = Math.max(0, statusTimer - deltaSeconds);
+
+      const tickDuration = simulationTickDuration();
+      if (running && deltaSeconds > 0) {
+        simulationAccumulator += deltaSeconds * DEFAULTS.SIMULATION_SPEED * playbackSpeed;
+        while (simulationAccumulator + 1e-10 >= tickDuration) {
+          simulate(tickDuration);
+          simulationAccumulator = Math.max(0, simulationAccumulator - tickDuration);
+        }
+      }
+      updateAgentMeshes(simulationAccumulator / tickDuration);
+      updateCentroid3(deltaSeconds);
+      updateOrbit(deltaSeconds);
+      placeCamera();
+      centerAxes.position.copy(liveCentroid3);
+      centerAxes.visible = held.left !== held.right || held.up !== held.down
+        || Boolean(dragState?.moved) || now < zoomGuideUntil;
+      updateStatus();
+      renderer.render(scene, camera);
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070c19);
+    scene.fog = new THREE.FogExp2(0x070c19, 0.009);
+
+    const camera = new THREE.PerspectiveCamera(
+      DEFAULTS.CAMERA_FOV,
+      viewer.clientWidth / Math.max(viewer.clientHeight, 1),
+      0.1,
+      3000,
+    );
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      viewer.prepend(renderer.domElement);
+    } catch (error) {
+      viewer.innerHTML = '<div class="error">Unable to start WebGL. Check that hardware acceleration is enabled.</div>';
+      status.textContent = 'WebGL unavailable';
+      throw error;
+    }
+
+    scene.add(new THREE.AmbientLight(0x9eb6ff, 1.1));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+    sun.position.set(12, 22, 8);
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0x6b8dff, 0.7);
+    fill.position.set(-16, -8, -10);
+    scene.add(fill);
+
+    const centerAxes = new THREE.AxesHelper(1.4);
+    centerAxes.visible = false;
+    scene.add(centerAxes);
+
+    const starsGeometry = new THREE.BufferGeometry();
+    const starPositions = new Float32Array(300 * 3);
+    for (let index = 0; index < starPositions.length; index += 3) {
+      const radius = 35 + Math.random() * 110;
+      const direction = randomUnit4();
+      starPositions[index] = direction.x * radius;
+      starPositions[index + 1] = direction.y * radius;
+      starPositions[index + 2] = direction.z * radius;
+    }
+    starsGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const stars = new THREE.Points(
+      starsGeometry,
+      new THREE.PointsMaterial({
+        color: 0x8faeff,
+        size: 0.15,
+        transparent: true,
+        opacity: 0.35,
+        sizeAttenuation: true,
+      }),
+    );
+    scene.add(stars);
+
+    agentCountInput.value = DEFAULTS.AGENT_COUNT;
+    turnRadiusInput.value = DEFAULTS.TURN_RADIUS;
+    accelerationInput.value = DEFAULTS.ACCELERATION;
+    playbackSpeedInput.value = DEFAULTS.PLAYBACK_SPEED;
+    resizeAgentPopulation(DEFAULTS.AGENT_COUNT);
+    centerCentroidImmediately();
+    resizeRenderer();
+
+    agentCountInput.addEventListener('change', () => {
+      resizeAgentPopulation(Number(agentCountInput.value));
+    });
+    for (const input of movementInputs) {
+      input.addEventListener('change', () => {
+        setMovementVector(input, input.checked);
+      });
+    }
+    randomizeVectorsInput.addEventListener('change', () => {
+      setVectorRandomization(randomizeVectorsInput.checked);
+    });
+    turnRadiusInput.addEventListener('input', () => {
+      turnRadius = Math.max(0.01, Number(turnRadiusInput.value));
+      turnRadiusValue.textContent = turnRadius.toFixed(1);
+    });
+    accelerationInput.addEventListener('input', () => {
+      acceleration = Math.max(0, Number(accelerationInput.value));
+      accelerationValue.textContent = acceleration.toFixed(1);
+    });
+    playbackSpeedInput.addEventListener('input', () => {
+      const previousTickDuration = simulationTickDuration();
+      playbackSpeed = Number(playbackSpeedInput.value);
+      simulationAccumulator *= simulationTickDuration() / previousTickDuration;
+      playbackSpeedValue.textContent = `${playbackSpeed}×`;
+    });
+    toggleRunningButton.addEventListener('click', () => {
+      running = !running;
+      toggleRunningButton.textContent = running ? 'Pause' : 'Resume';
+      toggleRunningButton.classList.toggle('primary', running);
+      updateStatus(true);
+    });
+    document.querySelector('#randomize').addEventListener('click', randomizeAgents);
+    canvasFullscreenButton.addEventListener('click', () =>
+      setFullscreen(!document.body.classList.contains('canvas-fullscreen')));
+
+    for (const button of document.querySelectorAll('[data-orbit]')) {
+      const direction = button.dataset.orbit;
+      const begin = (event) => {
+        event.preventDefault();
+        held[direction] = true;
+        button.setPointerCapture(event.pointerId);
+      };
+      const end = () => { held[direction] = false; };
+      button.addEventListener('pointerdown', begin);
+      button.addEventListener('pointerup', end);
+      button.addEventListener('pointercancel', end);
+      button.addEventListener('lostpointercapture', end);
+    }
+
+    const keyDirections = {
+      ArrowUp: 'up',
+      w: 'up',
+      W: 'up',
+      ArrowDown: 'down',
+      s: 'down',
+      S: 'down',
+      ArrowLeft: 'left',
+      a: 'left',
+      A: 'left',
+      ArrowRight: 'right',
+      d: 'right',
+      D: 'right',
+    };
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && document.body.classList.contains('canvas-fullscreen')) {
+        event.preventDefault();
+        setFullscreen(false);
+        return;
+      }
+      if (event.target instanceof HTMLInputElement) return;
+      const direction = keyDirections[event.key];
+      if (!direction) return;
+      event.preventDefault();
+      held[direction] = true;
+    });
+    window.addEventListener('keyup', (event) => {
+      const direction = keyDirections[event.key];
+      if (direction) held[direction] = false;
+    });
+    window.addEventListener('blur', clearOrbitInput);
+    window.addEventListener('resize', resizeRenderer);
+
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+      dragState = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+      renderer.domElement.setPointerCapture(event.pointerId);
+    });
+    renderer.domElement.addEventListener('pointermove', (event) => {
+      if (!dragState || dragState.pointerId !== event.pointerId) return;
+      if (event.clientX === dragState.x && event.clientY === dragState.y) return;
+      dragState.moved = true;
+      cameraAngles.theta -= (event.clientX - dragState.x) * 0.006;
+      cameraAngles.phi = THREE.MathUtils.clamp(
+        cameraAngles.phi - (event.clientY - dragState.y) * 0.006,
+        0.08,
+        Math.PI - 0.08,
+      );
+      dragState.x = event.clientX;
+      dragState.y = event.clientY;
+    });
+    renderer.domElement.addEventListener('pointerup', clearOrbitInput);
+    renderer.domElement.addEventListener('pointercancel', clearOrbitInput);
+    renderer.domElement.addEventListener('lostpointercapture', clearOrbitInput);
+    renderer.domElement.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const previousZoomOffset = userZoomOffset;
+      userZoomOffset = THREE.MathUtils.clamp(
+        userZoomOffset + event.deltaY * 0.035,
+        -orbitRadius * 0.65,
+        orbitRadius * 2.5,
+      );
+      if (userZoomOffset !== previousZoomOffset) zoomGuideUntil = performance.now() + 150;
+    }, { passive: false });
+
+    window.addEventListener('pagehide', () => {
+      for (const agent of agents) removeAgent(agent);
+      agents.length = 0;
+      arrowGeometry.dispose();
+      sphereGeometry.dispose();
+      starsGeometry.dispose();
+      stars.material.dispose();
+      renderer.dispose();
+    }, { once: true });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+
+</html>
