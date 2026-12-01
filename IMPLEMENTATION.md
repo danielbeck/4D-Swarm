@@ -1,6 +1,6 @@
 # 4D Swarm Simulation
 
-Implement a four-dimensional swarm/flocking simulation in `/3dswarm`.
+Implement a four-dimensional swarm/flocking simulation in `/4dswarm`.
 
 ## Project structure
 
@@ -109,5 +109,34 @@ Speed changes take effect immediately without resetting the flock or changing pa
 
 Design steering so future versions can add other behaviors without rewriting integration or rendering.
 
+## Personal macOS screensaver
+
+The `screensaver/` directory builds a native `ScreenSaverView`/Metal implementation of the current simulation. It does not use WKWebView, JavaScript, Three.js, HTML, screenshots, or network access and does not change the browser application.
+
+### Build and test
+
+Requires macOS, Apple's Command Line Tools, and Node.js/npm:
+
+```sh
+cd screensaver
+npm ci
+npm test
+```
+
+`npm run build` builds without opening the test window. The output is `screensaver/build/4D Swarm.saver`, a locally ad-hoc-signed universal Apple Silicon/Intel bundle targeting macOS 14 or newer, plus `screensaver/build/4D Swarm.zip` containing that bundle. This is for personal installation, not a notarized distribution.
+
+The build compiles the Objective-C simulation wrapper as a universal binary and bundles a small Metal shader source file, which the Metal framework compiles on first launch. No Xcode, WebKit, Three.js package, CDN, or network connection is needed at runtime. Rebuild after changing the native simulation. Generated bundles and dependencies are ignored by Git.
+
+### Install
+
+Double-click `screensaver/build/4D Swarm.saver` in Finder and choose installation for the current user if prompted. Then select **4D Swarm** in System Settings' screensaver chooser and use its preview. The build does not install or activate the saver automatically.
+
+The saver starts with the website's current defaults: 500 agents, Separation, Alignment, Leader, Lover, and Origin enabled. Automatic Randomize is active from launch, so it flips one uniformly selected movement vector every four seconds at 1x playback. The browser application's Randomize default remains off.
+
+The native ScreenSaver callback advances the 4D simulation and submits a Metal draw at up to 30 FPS. Simulation uses fixed 0.1-second ticks, while integration substeps remain at or below 0.05 seconds. Rendering is one instanced-style vertex submission for colored arrow triangles; agents whose XYZ velocity projection is nearly zero render as small circular fans. W distance controls the same relative rainbow scale as the browser. The camera follows the flock's XYZ centroid without auto-zooming. There is no HTML compositor, WebGL, WebKit process, image encoding, frame snapshot, or fallback image. Stopping pauses Metal animation; restarting creates a fresh Metal-backed simulation without WebKit or background JavaScript.
+
+`npm test` opens a temporary native test window and verifies the universal bundle, Metal startup, 500-agent vertex production, six seconds of sustained native simulation, a Randomize flip after the configured interval, preview resizing, and stop/restart cleanup. Final selection and preview inside macOS System Settings must still be checked manually; third-party saver hosting and multi-monitor behavior can vary between macOS releases.
+
+If Metal setup fails, the saver draws the native error directly on-screen.
 
 
