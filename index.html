@@ -525,6 +525,15 @@
     const color = new THREE.Color();
     const arrowGeometry = new THREE.ConeGeometry(0.32, 1.15, 7);
     const sphereGeometry = new THREE.SphereGeometry(0.26, 10, 8);
+    const arrowPositions = arrowGeometry.getAttribute('position');
+    const arrowColors = new Float32Array(arrowPositions.count * 4);
+    for (let index = 0; index < arrowPositions.count; index++) {
+      const fade = (arrowPositions.getY(index) + 0.575) / 1.15;
+      const offset = index * 4;
+      arrowColors[offset] = arrowColors[offset + 1] = arrowColors[offset + 2] = 1;
+      arrowColors[offset + 3] = fade * fade * (3 - 2 * fade);
+    }
+    arrowGeometry.setAttribute('color', new THREE.BufferAttribute(arrowColors, 4));
 
     let running = true;
     let turnRadius = DEFAULTS.TURN_RADIUS;
@@ -627,14 +636,22 @@
         DEFAULTS.MAX_SPEED - DEFAULTS.MIN_SPEED
       );
       const velocity = scale4(direction, speed);
-      const material = new THREE.MeshPhongMaterial({
+      const arrowMaterial = new THREE.MeshPhongMaterial({
         color: 0xffffff,
         emissive: 0x10101f,
         emissiveIntensity: 0.32,
         shininess: 80,
+        transparent: true,
+        depthWrite: false,
+        vertexColors: true,
       });
-      const arrow = new THREE.Mesh(arrowGeometry, material);
-      const sphere = new THREE.Mesh(sphereGeometry, material);
+      const sphereMaterial = arrowMaterial.clone();
+      sphereMaterial.transparent = false;
+      sphereMaterial.depthWrite = true;
+      sphereMaterial.vertexColors = false;
+      sphereMaterial.needsUpdate = true;
+      const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
+      const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
       scene.add(arrow, sphere);
 
       return {
@@ -649,13 +666,15 @@
         followTarget: null,
         arrow,
         sphere,
-        material,
+        arrowMaterial,
+        sphereMaterial,
       };
     }
 
     function removeAgent(agent) {
       scene.remove(agent.arrow, agent.sphere);
-      agent.material.dispose();
+      agent.arrowMaterial.dispose();
+      agent.sphereMaterial.dispose();
     }
 
     function resizeAgentPopulation(requestedCount) {
@@ -1019,8 +1038,10 @@
           ? (Math.abs(agent.renderPosition.w) - minWDistance) / (maxWDistance - minWDistance)
           : 0.5;
         color.setHSL(0.78 * (1 - normalizedDistance), 0.9, 0.58);
-        agent.material.color.copy(color);
-        agent.material.emissive.copy(color).multiplyScalar(0.18);
+        agent.arrowMaterial.color.copy(color);
+        agent.arrowMaterial.emissive.copy(color).multiplyScalar(0.18);
+        agent.sphereMaterial.color.copy(color);
+        agent.sphereMaterial.emissive.copy(color).multiplyScalar(0.18);
         agent.arrow.position.set(
           agent.renderPosition.x, agent.renderPosition.y, agent.renderPosition.z,
         );
