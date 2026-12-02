@@ -88,23 +88,26 @@ run('/usr/bin/ditto', ['-c', '-k', '--keepParent', bundle,
   path.join(output, metal ? '4D Swarm Metal.zip' : '4D Swarm WebKit.zip')]);
 console.log(`Built ${bundle}`);
 
-if (process.argv.includes('--test')) {
+if (process.argv.includes('--test') || process.argv.includes('--preview')) {
+  const isPreview = process.argv.includes('--preview');
   const testContents = path.join(output, 'TestHost.app', 'Contents');
-  await mkdir(path.join(testContents, 'MacOS'), { recursive: true });
-  await writeFile(path.join(testContents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+  const hostContents = isPreview ? path.join(output, 'PreviewHost.app', 'Contents') : testContents;
+  const hostName = isPreview ? 'PreviewHost' : 'TestHost';
+  await mkdir(path.join(hostContents, 'MacOS'), { recursive: true });
+  await writeFile(path.join(hostContents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.4dswarm.testhost</string>
-<key>CFBundleExecutable</key><string>TestHost</string>
+<key>CFBundleExecutable</key><string>${hostName}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>`);
-  const test = path.join(testContents, 'MacOS', 'TestHost');
-  const testSource = metal ? 'TestHostMetal.m' : 'TestHost.m';
+  const test = path.join(hostContents, 'MacOS', hostName);
+  const testSource = isPreview ? 'PreviewHost.m' : (metal ? 'TestHostMetal.m' : 'TestHost.m');
   run('xcrun', [
     'clang', '-fobjc-arc', '-fmodules', '-Wall', '-Wextra',
     '-framework', 'Cocoa', '-framework', 'ScreenSaver',
     ...(metal ? ['-framework', 'MetalKit'] : ['-framework', 'WebKit']),
     path.join(root, testSource), '-o', test,
   ]);
-  run(test, [bundle]);
+  if (!isPreview) run(test, [bundle]);
 }

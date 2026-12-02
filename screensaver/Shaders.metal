@@ -33,6 +33,7 @@ struct FragmentInput {
     float3 worldPosition;
     float4 color;
     float depth;
+    float axialAlpha;
 };
 
 vertex FragmentInput swarmVertex(uint vertexID [[vertex_id]],
@@ -71,6 +72,8 @@ vertex FragmentInput swarmVertex(uint vertexID [[vertex_id]],
     output.worldPosition = world;
     output.color = instance.color;
     output.depth = depth;
+    output.axialAlpha = instance.shape > 0.5 ? 1.0
+        : 1.0 - clamp(0.5 - mesh.position.y / 1.15, 0.0, 1.0);
     return output;
 }
 
@@ -88,7 +91,7 @@ fragment float4 swarmFragment(FragmentInput input [[stage_in]]) {
     lit += specular;
     float fog = 1.0 - exp(-0.009 * 0.009 * input.depth * input.depth);
     lit = mix(lit, float3(7.0, 12.0, 25.0) / 255.0, clamp(fog, 0.0, 1.0));
-    return float4(lit, input.color.a);
+    return float4(lit, input.color.a * input.axialAlpha);
 }
 
 struct StarVertex {
@@ -117,6 +120,7 @@ vertex FragmentInput starVertex(uint vertexID [[vertex_id]],
     output.worldPosition = star.position;
     output.color = star.color;
     output.depth = depth;
+    output.axialAlpha = 1.0;
     return output;
 }
 

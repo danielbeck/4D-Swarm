@@ -125,6 +125,8 @@ npm test
 
 To rebuild or test the archived WebKit version, use `npm run build:webkit` or `npm run test:webkit`.
 
+For visual tuning, run `npm run preview`. This opens the same native Metal `ScreenSaverView` in a resizable 1280×800 macOS window and watches `SwarmScreenSaverMetal.m`, `Shaders.metal`, and `build.mjs`. Saving a watched file rebuilds the saver and automatically relaunches the preview window. There is no screensaver installation or `legacyScreenSaver` cache involved. Close the preview window or press Ctrl-C in the terminal to stop.
+
 `npm run build` builds without opening the test window. The normal target is output as `screensaver/build/4D Swarm Metal.saver`, plus `screensaver/build/4D Swarm Metal.zip`. It is locally ad-hoc-signed, universal Apple Silicon/Intel, and targets macOS 14 or newer. The separately named WebKit target is output only by `build:webkit`. This is for personal installation, not a notarized distribution.
 
 The normal build is a native Objective-C `ScreenSaverView`/Metal implementation. It renders instanced 3D cone and sphere meshes through a depth-tested, 4x-MSAA Metal pipeline with directional/fill lighting, specular highlights, fog, a star field, interpolated 4D state, and relative W-color normalization. It does not use WKWebView, JavaScript, Three.js, an image bridge, or network access.

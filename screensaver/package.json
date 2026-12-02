@@ -4,7 +4,8 @@
     "build": "node build.mjs",
     "test": "node build.mjs --test",
     "build:webkit": "node build.mjs --webkit",
-    "test:webkit": "node build.mjs --webkit --test"
+    "test:webkit": "node build.mjs --webkit --test",
+    "preview": "node preview.mjs"
   },
   "dependencies": {
     "esbuild": "0.25.12",
