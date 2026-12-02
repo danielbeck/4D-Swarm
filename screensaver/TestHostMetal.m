@@ -21,6 +21,23 @@ int main(int argc, const char *argv[]) {
         ScreenSaverView *view = [[bundle.principalClass alloc]
             initWithFrame:NSMakeRect(0, 0, 960, 600) isPreview:YES];
         if (!view) fail(@"Could not instantiate saver.");
+        NSMutableArray *slowFrames = [NSMutableArray array];
+        for (NSInteger index = 0; index < 60; index++) [slowFrames addObject:@(1.0 / 20.0)];
+        double reduced = [[view performSelector:@selector(adaptiveSimulationScaleForFrameIntervals:)
+            withObject:slowFrames] doubleValue];
+        if (reduced >= 1.0 || reduced < 0.25) fail(@"Metal throttle did not reduce sustained load.");
+        NSMutableArray *healthyFrames = slowFrames;
+        [healthyFrames addObjectsFromArray:[NSArray array]];
+        for (NSInteger index = 0; index < 90; index++) [healthyFrames addObject:@(1.0 / 60.0)];
+        double recovered = [[view performSelector:@selector(adaptiveSimulationScaleForFrameIntervals:)
+            withObject:healthyFrames] doubleValue];
+        if (recovered <= reduced || recovered > 1.0) fail(@"Metal throttle did not recover.");
+        NSMutableArray *longGaps = [NSMutableArray array];
+        for (NSInteger index = 0; index < 30; index++) [longGaps addObject:@(0.05)];
+        [longGaps addObject:@(1.0)];
+        double unchanged = [[view performSelector:@selector(adaptiveSimulationScaleForFrameIntervals:)
+            withObject:longGaps] doubleValue];
+        if (unchanged != 1.0) fail(@"Metal throttle reacted to a long frame gap.");
         if ([view valueForKey:@"errorMessage"]) fail([view valueForKey:@"errorMessage"]);
         MTKView *metal = [view valueForKey:@"metalView"];
         if (!metal || !metal.device || !metal.currentDrawable) fail(@"No native Metal renderer.");

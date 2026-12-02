@@ -488,6 +488,10 @@
       SIMULATION_TICK: 0.1,
       PLAYBACK_SPEED: 1,
       VECTOR_RANDOMIZE_INTERVAL: 4,
+      TARGET_FPS: 45,
+      THROTTLE_SAMPLE_SECONDS: 1,
+      THROTTLE_WARMUP_FRAMES: 30,
+      THROTTLE_MIN_SCALE: 0.25,
       MAX_PHYSICS_STEP: 0.05,
       MAX_AGENTS: 1000,
       ARROW_PROJECTION_THRESHOLD: 0.08,
@@ -540,6 +544,10 @@
     let acceleration = DEFAULTS.ACCELERATION;
     let playbackSpeed = DEFAULTS.PLAYBACK_SPEED;
     let simulationAccumulator = 0;
+    let adaptiveSimulationScale = 1;
+    let frameSampleSeconds = 0;
+    let frameSampleFrames = 0;
+    let warmupFrames = DEFAULTS.THROTTLE_WARMUP_FRAMES;
     let randomizingVectors = false;
     let vectorRandomizeAccumulator = 0;
     let orbitRadius = DEFAULTS.ORBIT_RADIUS;
@@ -1153,13 +1161,34 @@
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const deltaSeconds = Math.min(0.05, Math.max(0, (now - previousTime) / 1000));
+      const rawDeltaSeconds = Math.max(0, (now - previousTime) / 1000);
+      const deltaSeconds = Math.min(0.05, rawDeltaSeconds);
       previousTime = now;
       statusTimer = Math.max(0, statusTimer - deltaSeconds);
 
+      if (running && rawDeltaSeconds > 0 && rawDeltaSeconds <= 0.25) {
+        if (warmupFrames > 0) {
+          warmupFrames--;
+        } else {
+          frameSampleSeconds += rawDeltaSeconds;
+          frameSampleFrames++;
+          if (frameSampleSeconds >= DEFAULTS.THROTTLE_SAMPLE_SECONDS) {
+            const measuredFps = frameSampleFrames / frameSampleSeconds;
+            const targetScale = measuredFps < DEFAULTS.TARGET_FPS
+              ? Math.max(DEFAULTS.THROTTLE_MIN_SCALE,
+                adaptiveSimulationScale * Math.sqrt(measuredFps / DEFAULTS.TARGET_FPS))
+              : Math.min(1, adaptiveSimulationScale + 0.05);
+            adaptiveSimulationScale += (targetScale - adaptiveSimulationScale) * 0.5;
+            frameSampleSeconds = 0;
+            frameSampleFrames = 0;
+          }
+        }
+      }
+
       const tickDuration = simulationTickDuration();
       if (running && deltaSeconds > 0) {
-        simulationAccumulator += deltaSeconds * DEFAULTS.SIMULATION_SPEED * playbackSpeed;
+        simulationAccumulator += deltaSeconds * DEFAULTS.SIMULATION_SPEED
+          * playbackSpeed * adaptiveSimulationScale;
         while (simulationAccumulator + 1e-10 >= tickDuration) {
           simulate(tickDuration);
           simulationAccumulator = Math.max(0, simulationAccumulator - tickDuration);
@@ -1321,6 +1350,12 @@
     });
     window.addEventListener('blur', clearOrbitInput);
     window.addEventListener('resize', resizeRenderer);
+    document.addEventListener('visibilitychange', () => {
+      previousTime = performance.now();
+      frameSampleSeconds = 0;
+      frameSampleFrames = 0;
+      warmupFrames = DEFAULTS.THROTTLE_WARMUP_FRAMES;
+    });
 
     renderer.domElement.addEventListener('pointerdown', (event) => {
       dragState = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };

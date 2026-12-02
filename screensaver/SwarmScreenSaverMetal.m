@@ -93,6 +93,10 @@ static const NSUInteger kGridCapacity = 32768;
 @property(nonatomic) NSUInteger sphereVertexCount;
 @property(nonatomic) double simulationAccumulator;
 @property(nonatomic) double previousTimestamp;
+@property(nonatomic) double frameSampleSeconds;
+@property(nonatomic) double adaptiveSimulationScale;
+@property(nonatomic) NSUInteger frameSampleCount;
+@property(nonatomic) NSUInteger warmupFrames;
 @property(nonatomic) double leaderTime;
 @property(nonatomic) double randomizeAccumulator;
 @property(nonatomic) double disturbanceCountdown;
@@ -116,6 +120,8 @@ static const NSUInteger kGridCapacity = 32768;
     self = [super initWithFrame:frame isPreview:isPreview];
     if (!self) return nil;
     self.animationTimeInterval = 1.0 / 30.0;
+    self.adaptiveSimulationScale = 1;
+    self.warmupFrames = 30;
     self.movementFlags = VECTOR_SEPARATION | VECTOR_ALIGNMENT | VECTOR_LEADER | VECTOR_LOVER | VECTOR_ORIGIN;
     self.agents = calloc(kAgentCount, sizeof(SwarmAgent));
     self.steering = calloc(kAgentCount, sizeof(simd_float4));
@@ -298,6 +304,10 @@ static simd_float4 randomDirection4(void) {
 - (void)resetSwarm {
     self.started = NO;
     self.simulationAccumulator = 0;
+    self.frameSampleSeconds = 0;
+    self.frameSampleCount = 0;
+    self.adaptiveSimulationScale = 1;
+    self.warmupFrames = 30;
     self.randomizeAccumulator = 0;
     self.leaderTime = 0;
     self.disturbanceCountdown = 15.0 + randUnit() * 15.0;
@@ -547,14 +557,63 @@ static inline uint32_t gridHash(int32_t x, int32_t y, int32_t z, int32_t w) {
 - (void)animateOneFrame {
     if (!self.started || self.errorMessage) return;
     double now = CACurrentMediaTime();
-    float realDelta = fminf(0.05f, fmaxf(0, now - self.previousTimestamp));
+    double rawDelta = fmax(0, now - self.previousTimestamp);
+    float realDelta = fminf(0.05f, rawDelta);
     self.previousTimestamp = now;
-    self.simulationAccumulator += realDelta * 10.0;
+    if (rawDelta > 0 && rawDelta <= 0.25) {
+        if (self.warmupFrames) {
+            self.warmupFrames--;
+        } else {
+            self.frameSampleSeconds += rawDelta;
+            self.frameSampleCount++;
+            if (self.frameSampleSeconds >= 1.0) {
+                double measuredFps = self.frameSampleCount / self.frameSampleSeconds;
+                double targetScale;
+                if (measuredFps < 30) {
+                    targetScale = fmax(0.25, self.adaptiveSimulationScale
+                        * sqrt(measuredFps / 30.0));
+                } else {
+                    targetScale = fmin(1.0, self.adaptiveSimulationScale + 0.05);
+                }
+                self.adaptiveSimulationScale +=
+                    (targetScale - self.adaptiveSimulationScale) * 0.5;
+                self.frameSampleSeconds = 0;
+                self.frameSampleCount = 0;
+            }
+        }
+    }
+    self.simulationAccumulator += realDelta * 10.0 * self.adaptiveSimulationScale;
     while (self.simulationAccumulator >= 0.1 - 1e-10) {
         [self stepSimulation:0.1f];
         self.simulationAccumulator -= 0.1;
     }
     [self.metalView draw];
+}
+
+- (NSNumber *)adaptiveSimulationScaleForFrameIntervals:(NSArray<NSNumber *> *)intervals {
+    self.adaptiveSimulationScale = 1;
+    self.frameSampleSeconds = 0;
+    self.frameSampleCount = 0;
+    self.warmupFrames = 30;
+    for (NSNumber *value in intervals) {
+        double rawDelta = value.doubleValue;
+        if (rawDelta <= 0 || rawDelta > 0.25) continue;
+        if (self.warmupFrames) {
+            self.warmupFrames--;
+            continue;
+        }
+        self.frameSampleSeconds += rawDelta;
+        self.frameSampleCount++;
+        if (self.frameSampleSeconds < 1.0) continue;
+        double measuredFps = self.frameSampleCount / self.frameSampleSeconds;
+        double target = measuredFps < 30
+            ? fmax(0.25, self.adaptiveSimulationScale * sqrt(measuredFps / 30.0))
+            : fmin(1.0, self.adaptiveSimulationScale + 0.05);
+        self.adaptiveSimulationScale += (target - self.adaptiveSimulationScale) * 0.5;
+        self.frameSampleSeconds = 0;
+        self.frameSampleCount = 0;
+    }
+    return @(self.adaptiveSimulationScale);
 }
 
 static simd_float4 hslColor(float hue, float saturation, float lightness) {
