@@ -113,7 +113,7 @@
 
     .app {
       display: grid;
-      grid-template-rows: auto 1fr;
+      grid-template-rows: 1fr;
       width: min(1240px, 100%);
       min-height: 100vh;
       margin: 0 auto;
@@ -121,29 +121,13 @@
       gap: 1rem;
     }
 
-    .header {
-      display: flex;
-      align-items: end;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-
-    h1 {
-      margin: 0;
-      font-size: clamp(1.5rem, 4vw, 2.4rem);
-      letter-spacing: -0.04em;
-    }
-
-    .subtitle {
-      margin: 0.35rem 0 0;
-      color: #91a0c7;
-      font-size: 0.9rem;
-    }
-
-    .status {
-      color: #90a9e8;
-      font: 0.78rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-      text-align: right;
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
     }
 
     .workspace {
@@ -181,7 +165,6 @@
       overflow: hidden;
     }
 
-    .canvas-fullscreen .header,
     .canvas-fullscreen .panel,
     .canvas-fullscreen .hint {
       display: none;
@@ -205,8 +188,22 @@
       bottom: 0.75rem;
       z-index: 1;
       min-height: 2rem;
-      padding: 0.35rem 0.6rem;
+      width: 2.25rem;
+      padding: 0.35rem;
       font-size: 0.75rem;
+      display: grid;
+      place-items: center;
+    }
+
+    .fullscreen-toggle svg {
+      display: block;
+      width: 1rem;
+      height: 1rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
     .hint {
@@ -235,6 +232,10 @@
       display: flex;
       flex-direction: column;
       gap: 0.65rem;
+    }
+
+    .panel > .section:last-child {
+      margin-top: auto;
     }
 
     .section+.section {
@@ -334,6 +335,10 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
+      .panel > .section:last-child {
+        margin-top: 0;
+      }
+
       .section+.section {
         padding-top: 0;
         padding-left: 0.9rem;
@@ -343,15 +348,6 @@
     }
 
     @media (max-width: 520px) {
-      .header {
-        align-items: start;
-        flex-direction: column;
-      }
-
-      .status {
-        text-align: left;
-      }
-
       .panel {
         grid-template-columns: 1fr;
       }
@@ -368,18 +364,15 @@
 
 <body>
   <main class="app">
-    <header class="header">
-      <div>
-        <h1>4D Swarm</h1>
-        <p class="subtitle">4D flocking with configurable movement vectors and individual maneuverability.</p>
-      </div>
-      <output class="status" id="status">Preparing simulation…</output>
-    </header>
-
     <div class="workspace">
       <section class="viewer" id="viewer" aria-label="Interactive 3D swarm viewport">
+        <output class="visually-hidden" id="status" role="status" aria-live="polite">Preparing simulation…</output>
         <p class="hint">Drag to orbit · Scroll to zoom · Arrow keys or WASD to orbit</p>
-        <button class="fullscreen-toggle" id="toggle-fullscreen" aria-label="Enter fullscreen">Fullscreen</button>
+        <button class="fullscreen-toggle" id="toggle-fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/>
+          </svg>
+        </button>
       </section>
 
       <aside class="panel" aria-label="Simulation controls">
@@ -436,12 +429,11 @@
           <label class="field">
             <span>Speed</span>
             <span class="field-row">
-              <input id="playback-speed" type="range" min="0.25" max="5" step="0.25" value="1">
+              <input id="playback-speed" type="range" min="0" max="5" step="0.25" value="1">
               <output class="value" id="playback-speed-value">1×</output>
             </span>
           </label>
           <div class="button-grid">
-            <button class="wide primary" id="toggle-running">Pause</button>
             <button class="wide" id="randomize">Randomize swarm</button>
           </div>
         </section>
@@ -515,8 +507,12 @@
     const accelerationValue = document.querySelector('#acceleration-value');
     const playbackSpeedInput = document.querySelector('#playback-speed');
     const playbackSpeedValue = document.querySelector('#playback-speed-value');
-    const toggleRunningButton = document.querySelector('#toggle-running');
     const canvasFullscreenButton = document.querySelector('#toggle-fullscreen');
+    const fullscreenIconPath = canvasFullscreenButton.querySelector('path');
+    const fullscreenIconPaths = {
+      enter: 'M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3',
+      exit: 'M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m8 0v-3a2 2 0 0 1 2-2h3',
+    };
 
     const agents = [];
     const held = { up: false, down: false, left: false, right: false };
@@ -539,7 +535,6 @@
     }
     arrowGeometry.setAttribute('color', new THREE.BufferAttribute(arrowColors, 4));
 
-    let running = true;
     let turnRadius = DEFAULTS.TURN_RADIUS;
     let acceleration = DEFAULTS.ACCELERATION;
     let playbackSpeed = DEFAULTS.PLAYBACK_SPEED;
@@ -1125,7 +1120,7 @@
       }
       status.textContent = agents.length === 0
         ? 'No agents'
-        : `${agents.length} agents · W distance ${minW.toFixed(1)}–${maxW.toFixed(1)} · ${running ? 'running' : 'paused'}${disturbance && enabledVectors.has('disturbances') ? ' · disturbance' : ''}`;
+        : `${agents.length} agents · W distance ${minW.toFixed(1)}–${maxW.toFixed(1)} · ${playbackSpeed > 0 ? 'running' : 'paused'}${disturbance && enabledVectors.has('disturbances') ? ' · disturbance' : ''}`;
       statusTimer = 0.2;
     }
 
@@ -1139,8 +1134,10 @@
 
     function setFullscreen(enabled) {
       document.body.classList.toggle('canvas-fullscreen', enabled);
-      canvasFullscreenButton.textContent = enabled ? 'Show controls' : 'Fullscreen';
-      canvasFullscreenButton.setAttribute('aria-label', enabled ? 'Exit fullscreen' : 'Enter fullscreen');
+      const label = enabled ? 'Exit fullscreen' : 'Enter fullscreen';
+      fullscreenIconPath.setAttribute('d', enabled ? fullscreenIconPaths.exit : fullscreenIconPaths.enter);
+      canvasFullscreenButton.setAttribute('aria-label', label);
+      canvasFullscreenButton.title = label;
       clearOrbitInput();
       resizeRenderer();
       canvasFullscreenButton.focus({ preventScroll: true });
@@ -1166,7 +1163,7 @@
       previousTime = now;
       statusTimer = Math.max(0, statusTimer - deltaSeconds);
 
-      if (running && rawDeltaSeconds > 0 && rawDeltaSeconds <= 0.25) {
+      if (playbackSpeed > 0 && rawDeltaSeconds > 0 && rawDeltaSeconds <= 0.25) {
         if (warmupFrames > 0) {
           warmupFrames--;
         } else {
@@ -1186,7 +1183,7 @@
       }
 
       const tickDuration = simulationTickDuration();
-      if (running && deltaSeconds > 0) {
+      if (playbackSpeed > 0 && deltaSeconds > 0) {
         simulationAccumulator += deltaSeconds * DEFAULTS.SIMULATION_SPEED
           * playbackSpeed * adaptiveSimulationScale;
         while (simulationAccumulator + 1e-10 >= tickDuration) {
@@ -1293,11 +1290,6 @@
       playbackSpeed = Number(playbackSpeedInput.value);
       simulationAccumulator *= simulationTickDuration() / previousTickDuration;
       playbackSpeedValue.textContent = `${playbackSpeed}×`;
-    });
-    toggleRunningButton.addEventListener('click', () => {
-      running = !running;
-      toggleRunningButton.textContent = running ? 'Pause' : 'Resume';
-      toggleRunningButton.classList.toggle('primary', running);
       updateStatus(true);
     });
     document.querySelector('#randomize').addEventListener('click', randomizeAgents);
