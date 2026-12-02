@@ -78,6 +78,7 @@ static const NSUInteger kGridCapacity = 32768;
 @property(nonatomic, strong) id<MTLRenderPipelineState> pipeline;
 @property(nonatomic, strong) id<MTLRenderPipelineState> starPipeline;
 @property(nonatomic, strong) id<MTLDepthStencilState> depthState;
+@property(nonatomic, strong) id<MTLDepthStencilState> translucentDepthState;
 @property(nonatomic, strong) id<MTLBuffer> coneBuffer;
 @property(nonatomic, strong) id<MTLBuffer> sphereBuffer;
 @property(nonatomic, strong) id<MTLBuffer> coneInstances;
@@ -188,6 +189,8 @@ static const NSUInteger kGridCapacity = 32768;
     depth.depthCompareFunction = MTLCompareFunctionLessEqual;
     depth.depthWriteEnabled = YES;
     self.depthState = [self.device newDepthStencilStateWithDescriptor:depth];
+    depth.depthWriteEnabled = NO;
+    self.translucentDepthState = [self.device newDepthStencilStateWithDescriptor:depth];
 }
 
 - (void)addMeshVertex:(MeshVertex)vertex to:(NSMutableData *)data {
@@ -637,12 +640,14 @@ static simd_float4 hslColor(float hue, float saturation, float lightness) {
     [encoder setRenderPipelineState:self.pipeline];
     [encoder setVertexBuffer:self.uniformBuffer offset:0 atIndex:2];
     if (self.coneInstanceCount) {
+        [encoder setDepthStencilState:self.translucentDepthState];
         [encoder setVertexBuffer:self.coneBuffer offset:0 atIndex:0];
         [encoder setVertexBuffer:self.coneInstances offset:0 atIndex:1];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0
             vertexCount:self.coneVertexCount instanceCount:self.coneInstanceCount];
     }
     if (self.sphereInstanceCount) {
+        [encoder setDepthStencilState:self.depthState];
         [encoder setVertexBuffer:self.sphereBuffer offset:0 atIndex:0];
         [encoder setVertexBuffer:self.sphereInstances offset:0 atIndex:1];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0
