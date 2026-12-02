@@ -1,11 +1,8 @@
 #import <Cocoa/Cocoa.h>
 #import <ScreenSaver/ScreenSaver.h>
-#import <MetalKit/MetalKit.h>
+#import <WebKit/WebKit.h>
 
-static void fail(NSString *message) {
-    NSLog(@"FAIL: %@", message);
-    exit(1);
-}
+static void fail(NSString *message) { NSLog(@"FAIL: %@", message); exit(1); }
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
@@ -17,48 +14,64 @@ int main(int argc, const char *argv[]) {
         NSError *error = nil;
         if (![bundle loadAndReturnError:&error]) fail(error.description);
         ScreenSaverView *view = [[bundle.principalClass alloc]
-            initWithFrame:NSMakeRect(0, 0, 960, 600) isPreview:YES];
-        if (!view) fail(@"Could not instantiate saver.");
-        if ([view valueForKey:@"errorMessage"]) fail([view valueForKey:@"errorMessage"]);
-        MTKView *metal = [view valueForKey:@"metalView"];
-        if (!metal || !metal.device || !metal.currentDrawable) fail(@"No native Metal renderer.");
+            initWithFrame:NSMakeRect(0, 0, 800, 600) isPreview:YES];
         NSWindow *window = [[NSWindow alloc] initWithContentRect:view.bounds
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
-        window.title = @"4D Swarm - Metal test";
         window.contentView = view;
-        [window center];
-        [window makeKeyAndOrderFront:nil];
-        [NSApp activateIgnoringOtherApps:YES];
+        window.title = @"4D Swarm WebKit test";
+        [window center]; [window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES];
         [view startAnimation];
-        NSUInteger initialFlags = [[view valueForKey:@"movementFlags"] unsignedIntegerValue];
-        for (NSUInteger frame = 0; frame < 180; frame++) {
-            [view animateOneFrame];
-            [metal draw];
-            [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.034]];
-            if ((frame % 30) == 29) {
-                [view displayIfNeeded];
-                NSUInteger vertices = [[view valueForKey:@"vertexCount"] unsignedIntegerValue];
-                if (vertices < 1500) fail(@"The flock did not produce all agent vertices.");
+        WKWebView *web = [view valueForKey:@"webView"];
+        if (!web || web.superview != view) fail(@"WKWebView was not attached.");
+        NSString *probe = @"(() => {const c=document.querySelector('canvas');"
+            "return !!c&&c.width>0&&c.height>0"
+            "&&document.querySelector('#randomize-vectors').checked"
+            "&&[...document.querySelectorAll('[data-movement]')].every(i=>i.disabled)"
+            "&&document.body.classList.contains('screensaver')})();";
+        __block BOOL ready = NO;
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+        while (!ready && deadline.timeIntervalSinceNow > 0) {
+            [web evaluateJavaScript:probe completionHandler:^(id result, NSError *jsError) {
+                if (!jsError) ready = [result boolValue];
+            }];
+            [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        }
+        if (!ready) {
+            __block NSString *diagnostic = nil;
+            [web evaluateJavaScript:
+                @"JSON.stringify({title:document.title,url:location.href,body:document.body.className,"
+                 "canvas:!!document.querySelector('canvas'),canvasSize:[document.querySelector('canvas')?.width,document.querySelector('canvas')?.height],"
+                 "fullscreenDisplay:getComputedStyle(document.querySelector('#toggle-fullscreen')).display,"
+                 "randomize:document.querySelector('#randomize-vectors')?.checked,"
+                 "disabled:[...document.querySelectorAll('[data-movement]')].filter(i=>i.disabled).length,"
+                 "text:document.body.innerText.slice(-300)})"
+                completionHandler:^(id result, NSError *jsError) {
+                    diagnostic = [NSString stringWithFormat:@"%@ / %@", result, jsError];
+                }];
+            [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
+            fail(diagnostic ?: [view valueForKey:@"errorMessage"] ?: @"WebKit page did not become ready.");
+        }
+        __block BOOL pending = NO;
+        __block NSUInteger frames = 0;
+        NSDate *frameDeadline = [NSDate dateWithTimeIntervalSinceNow:3];
+        while (frameDeadline.timeIntervalSinceNow > 0) {
+            if (!pending) {
+                pending = YES;
+                [web evaluateJavaScript:@"window.__swarmScreenSaverFrame(); true"
+                    completionHandler:^(id result, NSError *jsError) {
+                        if (!jsError && [result boolValue]) frames++;
+                        pending = NO;
+                    }];
             }
+            [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
         }
-        if ([[view valueForKey:@"errorMessage"] isKindOfClass:NSString.class]) {
-            fail([view valueForKey:@"errorMessage"]);
-        }
-        NSUInteger finalFlags = [[view valueForKey:@"movementFlags"] unsignedIntegerValue];
-        if (finalFlags == initialFlags) fail(@"Randomize did not flip a movement vector after four seconds.");
-        NSImage *snapshot = [[NSImage alloc] initWithData:[view dataWithPDFInsideRect:view.bounds]];
-        if (!snapshot.isValid) fail(@"Native screensaver view could not be captured.");
-        [view setFrameSize:NSMakeSize(400, 300)];
-        [view animateOneFrame];
-        if (!CGSizeEqualToSize(metal.drawableSize, CGSizeZero)) {
-            if (metal.drawableSize.width <= 0 || metal.drawableSize.height <= 0) fail(@"Metal drawable did not resize.");
-        }
+        if (frames < 20) fail(@"WebKit canvas simulation did not advance continuously.");
         [view stopAnimation];
+        if ([view valueForKey:@"webView"] || view.subviews.count) fail(@"WebView was not released.");
         [view startAnimation];
-        [view animateOneFrame];
+        if (![view valueForKey:@"webView"]) fail(@"WebView did not restart.");
         [view stopAnimation];
-        [window orderOut:nil];
-        NSLog(@"PASS: universal bundle loads; native Metal draws 500 agents for six seconds without WebKit; simulation flags randomize; preview resizes; stop/restart works.");
+        NSLog(@"PASS: WebKit screensaver loads offline, starts Randomize, renders continuously, and cleanly restarts.");
     }
     return 0;
 }

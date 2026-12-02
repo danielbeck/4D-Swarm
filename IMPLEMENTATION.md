@@ -111,7 +111,7 @@ Design steering so future versions can add other behaviors without rewriting int
 
 ## Personal macOS screensaver
 
-The `screensaver/` directory builds a native `ScreenSaverView`/Metal implementation of the current simulation. It does not use WKWebView, JavaScript, Three.js, HTML, screenshots, or network access and does not change the browser application.
+The `screensaver/` directory has two build targets: the normal Metal target for reliable native screensaver rendering and an archived WebKit target for visual comparison. Neither build changes the browser application.
 
 ### Build and test
 
@@ -123,20 +123,28 @@ npm ci
 npm test
 ```
 
-`npm run build` builds without opening the test window. The output is `screensaver/build/4D Swarm.saver`, a locally ad-hoc-signed universal Apple Silicon/Intel bundle targeting macOS 14 or newer, plus `screensaver/build/4D Swarm.zip` containing that bundle. This is for personal installation, not a notarized distribution.
+To rebuild or test the archived WebKit version, use `npm run build:webkit` or `npm run test:webkit`.
 
-The build compiles the Objective-C simulation wrapper as a universal binary and bundles a small Metal shader source file, which the Metal framework compiles on first launch. No Xcode, WebKit, Three.js package, CDN, or network connection is needed at runtime. Rebuild after changing the native simulation. Generated bundles and dependencies are ignored by Git.
+`npm run build` builds without opening the test window. The normal target is output as `screensaver/build/4D Swarm Metal.saver`, plus `screensaver/build/4D Swarm Metal.zip`. It is locally ad-hoc-signed, universal Apple Silicon/Intel, and targets macOS 14 or newer. The separately named WebKit target is output only by `build:webkit`. This is for personal installation, not a notarized distribution.
+
+The normal build is a native Objective-C `ScreenSaverView`/Metal implementation. It renders instanced 3D cone and sphere meshes through a depth-tested, 4x-MSAA Metal pipeline with directional/fill lighting, specular highlights, fog, a star field, interpolated 4D state, and relative W-color normalization. It does not use WKWebView, JavaScript, Three.js, an image bridge, or network access.
+
+It also bundles `thumbnail.png` (90×58) and `thumbnail@2x.png` (180×116), matching macOS's built-in screensaver-selector thumbnail convention. These images are generated from the native Metal preview rather than a generic bundle icon.
+
+The archived WebKit build bundles the current `index.html` with Three.js for visual-reference testing and is selected only with `--webkit`/the `build:webkit` script. It is not the installation target for macOS 26 because WebGL in the legacy ScreenSaverView host exhibits compositor failures.
 
 ### Install
 
-Double-click `screensaver/build/4D Swarm.saver` in Finder and choose installation for the current user if prompted. Then select **4D Swarm** in System Settings' screensaver chooser and use its preview. The build does not install or activate the saver automatically.
+Double-click `screensaver/build/4D Swarm Metal.saver` in Finder and choose installation for the current user if prompted. Then select **4D Swarm Metal** in System Settings' screensaver chooser and use its preview. The distinct WebKit/Metal names and executable identities prevent the two implementations from sharing the legacy Screen Saver plugin cache. The build does not install or activate the saver automatically.
 
-The saver starts with the website's current defaults: 500 agents, Separation, Alignment, Leader, Lover, and Origin enabled. Automatic Randomize is active from launch, so it flips one uniformly selected movement vector every four seconds at 1x playback. The browser application's Randomize default remains off.
+Both targets start with the website's current defaults: 500 agents, Separation, Alignment, Leader, Lover, and Origin enabled. Automatic Randomize is active from launch, so it flips one uniformly selected movement vector every four seconds at 1x playback. The browser application's Randomize default remains off.
 
-The native ScreenSaver callback advances the 4D simulation and submits a Metal draw at up to 30 FPS. Simulation uses fixed 0.1-second ticks, while integration substeps remain at or below 0.05 seconds. Rendering is one instanced-style vertex submission for colored arrow triangles; agents whose XYZ velocity projection is nearly zero render as small circular fans. W distance controls the same relative rainbow scale as the browser. The camera follows the flock's XYZ centroid without auto-zooming. There is no HTML compositor, WebGL, WebKit process, image encoding, frame snapshot, or fallback image. Stopping pauses Metal animation; restarting creates a fresh Metal-backed simulation without WebKit or background JavaScript.
+The normal Metal target advances the same 4D simulation natively with fixed 0.1-second ticks and substeps no larger than 0.05 seconds. It maintains the same agent steering vectors, follower chain, origin/centroid soft attraction, gust timing and strength, randomization interval, turn/speed constraints, W-derived rainbow normalization, and interpolated previous/current position and velocity. It uses one spatial grid for 4D neighboring-agent searches instead of all-pairs comparisons.
 
-`npm test` opens a temporary native test window and verifies the universal bundle, Metal startup, 500-agent vertex production, six seconds of sustained native simulation, a Randomize flip after the configured interval, preview resizing, and stop/restart cleanup. Final selection and preview inside macOS System Settings must still be checked manually; third-party saver hosting and multi-monitor behavior can vary between macOS releases.
+Rendering submits all arrow and sphere instances in two instanced draws over shared static geometry. A smaller star draw supplies the same fixed 4D-derived star field. The camera follows the interpolated XYZ centroid, retains the fixed 48-unit orbit distance, and uses the browser's 55-degree vertical field of view and 0.1/3000 clipping range. W remains hidden except for agent color.
 
-If Metal setup fails, the saver draws the native error directly on-screen.
+`npm test` opens a temporary native test window and verifies the universal Metal bundle, 500 instanced agent submissions, sustained native rendering, an actual Randomize flip, native-frame dark/color pixel output, preview resizing, and stop/restart cleanup. `npm run test:webkit` verifies the archived WebKit target. Final selection and preview inside macOS System Settings must still be checked manually; third-party saver hosting and multi-monitor behavior can vary between macOS releases.
+
+If Metal initialization fails, the normal saver draws the native error details directly on-screen. Because macOS can retain a loaded screensaver plugin in `legacyScreenSaver`, after reinstalling a changed bundle quit System Settings and restart that host if the prior version is still shown. The Metal and WebKit versions use distinct bundle IDs, principal classes, names, and executable names.
 
 
